@@ -9,17 +9,22 @@ void printMenu() {
     std::cout << "2. Add friend connection\n";
     std::cout << "3. Delete friend connection\n";
     std::cout << "4. Write to file\n";
-    std::cout << "Enter an option number (any other number exits):\n";
+    std::cout << "5. View most recent posts for a user\n";
+    std::cout << "Enter an option number (any other number exits to exit):\n";
 }
 
 int main(int argc, char* argv[]) {
-    if (argc != 2) {
-        std::cout << "Usage: " << argv[0] << " users.txt\n";
+    if (argc != 3) {
+        std::cout << "Usage: " << argv[0] << " users.txt posts.txt\n";
         return 1;
     }
 
     Network net;
     net.readUsers(argv[1]);
+    if (net.readPosts(argv[2]) == -1) {
+        std::cout << "Error: could not open posts file.\n";
+        return 1;
+    }
 
     while (true) {
         printMenu();
@@ -106,6 +111,27 @@ int main(int argc, char* argv[]) {
             
             
             std::cout << "Wrote " << before << " users to " << outname << ".\n";
+        }
+        else if (option == 5) {
+            std::cout << "Enter first name, last name, number of posts:\n";
+            std::string first, last;
+            int howMany = 0;
+            if (!(std::cin >> first >> last >> howMany)) {
+                std::cout << "Error: invalid input for option 5.\n";
+                return 0;
+            }
+
+            std::string name = first + " " + last;
+            int id = net.getID(name);
+            if (id == -1) {
+                std::cout << "Error: user not found.\n";
+                continue;
+            }
+
+            std::string posts = net.getPostsString(id, howMany);
+            if (!posts.empty()) {
+                std::cout << posts << "\n";
+            }
         }
         else {
             

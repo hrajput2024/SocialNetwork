@@ -1,4 +1,5 @@
 #include "network.h"
+#include "post.h"
 #include "user.h"
 #include <vector>
 #include <string>
@@ -27,6 +28,7 @@ User* Network::getUser(int id)
 void Network::addUser(User* user)
 {
     users_.push_back(user);
+    posts_.push_back(std::vector<Post*>());
 
 }
 int Network::addConnection(std::string s1, std::string s2)
@@ -127,7 +129,7 @@ std::vector<int> Network::distanceUser(int from, int& to, int distance)
         return std::vector<int>(); //if the distance is less than , it is incorrecct, return empty vector
     }
     if (distance == 0) {
-        User* uFrom = getUser(from); //getUser(takes an int, which is the id) //returns the pointer to the user object?
+        User* uFrom = getUser(from); //getUser(takes an int, which is the id) 
         if (!uFrom) {
             return std::vector<int>(); //if the from user does not exist in the network, return empty vector
         }
@@ -173,7 +175,7 @@ std::vector<int> Network::distanceUser(int from, int& to, int distance)
         } 
 
         User* u = getUser(cur);
-        if (u) { //what is if(u) why do we need to check if the user exists again?
+        if (u) { 
             for (int neighbor : u->getFriends()) { 
                 if (neighbor >= 0 && neighbor < n && !visited[neighbor]) {
                     prev[neighbor] = cur;
@@ -275,7 +277,7 @@ void Network::readUsers(const char* fname)
 {
     std::ifstream file(fname);
     if (!file.is_open()) {
-        std::cout << "Error opening file: " << fname << "\n";
+        std::cout << "Error opening file: " << "\n";
         return;
     }
 
@@ -305,6 +307,8 @@ void Network::readUsers(const char* fname)
     users_.clear();
 
     users_.resize(numUsers, nullptr);
+    posts_.clear();
+    posts_.resize(numUsers);
 
     for (int k = 0; k < numUsers; k++) {
         std::string idLine, nameLine, yearLine, zipLine, friendsLine;
@@ -378,4 +382,227 @@ void Network::writeUsers(const char* fname)
     }
 
     file.close();
+}
+
+int Network::readPosts(char* fname)
+{
+    std::ifstream file(fname);
+    if (!file.is_open()) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < posts_.size(); i++) {
+        for (size_t j = 0; j < posts_[i].size(); j++) {
+            delete posts_[i][j];
+        }
+    }
+    posts_.clear();
+
+    std::string line;
+    if (!std::getline(file, line)) {
+        return -1;
+    }
+
+    int numPosts = 0;
+    try {
+        numPosts = std::stoi(line);
+    } catch (...) {
+        return -1;
+    }
+
+    if (posts_.size() < users_.size()) {
+        posts_.resize(users_.size());
+    }
+
+    std::string pending;
+    bool hasPending = false;
+
+    auto nextNonEmpty = [&](std::string& out) -> bool {
+        while (true) {
+            if (hasPending) {
+                out = pending;
+                hasPending = false;
+                return true;
+            }
+            if (!std::getline(file, out)) {
+                return false;
+            }
+            if (out.empty()) {
+                continue;
+            }
+            return true;
+        }
+    };
+
+    int count = 0;
+    while (count < numPosts) {
+        std::string idLine;
+        if (!nextNonEmpty(idLine)) {
+            return -1;
+        }
+
+        int messageId = 0;
+        try {
+            messageId = std::stoi(idLine);
+        } catch (...) {
+            return -1;
+        }
+
+        std::string messageLine;
+        std::string profileLine;
+        std::string authorLine;
+        std::string likesLine;
+
+        if (!std::getline(file, messageLine)) return -1;
+        if (!std::getline(file, profileLine)) return -1;
+        if (!std::getline(file, authorLine)) return -1;
+        if (!std::getline(file, likesLine)) return -1;
+
+        std::string message = stripLeadingTab(messageLine);
+        int profileId = 0;
+        int authorId = 0;
+        int likes = 0;
+        try {
+            profileId = std::stoi(stripLeadingTab(profileLine));
+            authorId = std::stoi(stripLeadingTab(authorLine));
+            likes = std::stoi(stripLeadingTab(likesLine));
+        } catch (...) {
+            return -1;
+        }
+
+        std::string url = "";
+        std::string nextLine;
+        if (nextNonEmpty(nextLine)) {
+            if (!nextLine.empty() && nextLine[0] == '\t') {
+                url = stripLeadingTab(nextLine);
+            } else {
+                pending = nextLine;
+                hasPending = true;
+            }
+        }
+
+        if (profileId >= (int)posts_.size()) {
+            posts_.resize(profileId + 1);
+        }
+
+        Post* post = nullptr;
+        if (url.empty()) {
+            post = new Post(profileId, authorId, message, likes);
+        } else {
+            post = new LinkPost(profileId, authorId, message, likes, url);
+        }
+        post->setMessageId(messageId);
+        posts_[profileId].push_back(post);
+        count++;
+    }
+
+    if (count != numPosts) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < posts_.size(); i++) {
+        std::sort(posts_[i].begin(), posts_[i].end(),
+                  [](Post* a, Post* b) { return a->getMessageId() < b->getMessageId(); });
+    }
+
+    return 0;
+}
+
+int Network::writePosts(char* fname)
+{
+    std::ofstream file(fname);
+    if (!file.is_open()) {
+        return -1;
+    }
+
+    std::vector<Post*> allPosts;
+    for (size_t i = 0; i < posts_.size(); i++) {
+        for (size_t j = 0; j < posts_[i].size(); j++) {
+            allPosts.push_back(posts_[i][j]);
+        }
+    }
+
+    std::sort(allPosts.begin(), allPosts.end(),
+              [](Post* a, Post* b) { return a->getMessageId() < b->getMessageId(); });
+
+    for (size_t i = 0; i < allPosts.size(); i++) {
+        allPosts[i]->setMessageId((int)i);
+    }
+
+    file << allPosts.size() << '\n';
+    for (size_t i = 0; i < allPosts.size(); i++) {
+        Post* post = allPosts[i];
+        file << post->getMessageId() << '\n';
+        file << '\t' << post->getMessage() << '\n';
+        file << '\t' << post->getProfileId() << '\n';
+        file << '\t' << post->getAuthorId() << '\n';
+        file << '\t' << post->getLikes() << '\n';
+        if (!post->getURL().empty()) {
+            file << '\t' << post->getURL() << '\n';
+        }
+        file << '\n';
+    }
+
+    return 0;
+}
+
+void Network::addPost(Post* post)
+{
+    if (post == nullptr) {
+        return;
+    }
+    int profileId = post->getProfileId();
+    if (profileId < 0) {
+        return;
+    }
+    if (profileId >= (int)posts_.size()) {
+        posts_.resize(profileId + 1);
+    }
+    int nextId = 0;
+    for (size_t i = 0; i < posts_.size(); i++) {
+        nextId += posts_[i].size();
+    }
+    post->setMessageId(nextId);
+    posts_[profileId].push_back(post);
+}
+
+std::vector<Post*> Network::getPosts(int id)
+{
+    if (id < 0 || id >= (int)posts_.size()) {
+        return std::vector<Post*>();
+    }
+    return posts_[id];
+}
+
+std::string Network::postDisplayString(Post* post)
+{
+    if (post == nullptr) {
+        return "";
+    }
+    User* author = getUser(post->getAuthorId());
+    std::string authorName = author ? author->getName() : "";
+    return authorName + " wrote: " + post->toString();
+}
+
+std::string Network::getPostsString(int profileId, int howMany)
+{
+    if (profileId < 0 || profileId >= (int)posts_.size() || howMany <= 0) {
+        return "";
+    }
+
+    const std::vector<Post*>& posts = posts_[profileId];
+    if (posts.empty()) {
+        return "";
+    }
+
+    int count = std::min((int)posts.size(), howMany);
+    std::string result;
+    for (int i = 0; i < count; i++) {
+        Post* post = posts[posts.size() - 1 - i];
+        if (!result.empty()) {
+            result += "\n\n";
+        }
+        result += postDisplayString(post);
+    }
+    return result;
 }

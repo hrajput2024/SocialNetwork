@@ -1,0 +1,4 @@
+1. A vector of `Post*` lets one list hold both `Post` and `LinkPost`. Pointers also prevent object slicing.
+2. The message field is private in `Post`, so `LinkPost` can’t read it directly. It has to use the public getter.
+3. The keyword is `virtual`, placed on `Post::toString` (and `getURL`) in the base class. That way the derived `LinkPost::toString` is called through a `Post*`.
+4. Approximately 6 hours.
